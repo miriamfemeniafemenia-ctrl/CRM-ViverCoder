@@ -71,7 +71,10 @@ describe("MainNav (ARC-79)", () => {
       expect(classes(link.closest("li"))).toEqual(
         expect.arrayContaining(["min-w-0", "flex-auto"]),
       );
-      expect(classes(link)).toContain("min-w-0");
+      // `px-1` en móvil es parte del margen que deja caber las cuatro enteras a
+      // 343 px; `px-2` lo comería (medido en el navegador, ARC-79).
+      expect(classes(link)).toEqual(expect.arrayContaining(["min-w-0", "px-1"]));
+      expect(classes(link)).not.toContain("px-2");
       // El nombre completo sigue en el DOM: los lectores de pantalla lo leen
       // entero aunque se vea acortado.
       const label = within(link).getByText(link.textContent ?? "");
