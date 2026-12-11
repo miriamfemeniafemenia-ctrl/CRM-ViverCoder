@@ -16,8 +16,10 @@ const iconProps = {
   "aria-hidden": true,
 } as const;
 
+// `z-10`: por encima del enlace estirado de la fila (ARC-17), para que pulsar un
+// botón haga su acción y no abra la ficha.
 const iconButtonClass =
-  "relative inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-sm text-text-tertiary before:absolute before:-inset-1 hover:bg-surface-sunken disabled:opacity-60";
+  "relative z-10 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-sm text-text-tertiary before:absolute before:-inset-1 hover:bg-surface-sunken disabled:opacity-60";
 
 type Pending = "complete" | "delete";
 
@@ -34,11 +36,19 @@ const CONFIRM: Record<Pending, { question: string; fallback: string }> = {
 
 // Fila de recordatorio de P1 y P3 (ARC-61, ARC-70, ARC-16), portada de
 // `lists/ReminderItem` del sistema de diseño. Devuelve un <li>: se usa dentro
-// de un <ul>. La fila no es clicable: check a la izquierda (marcar como hecho),
-// lápiz (edita) y papelera (elimina). Marcar como hecho y eliminar piden
-// confirmación en la propia fila; al abrirla el foco va a «No» y, si se
-// cancela, vuelve al botón que la abrió. Vencido (fecha pasada y aún
-// pendiente): borde izquierdo y «Vencido ·» en color de aviso.
+// de un <ul>. Check a la izquierda (marcar como hecho), lápiz (edita) y
+// papelera (elimina). Marcar como hecho y eliminar piden confirmación en la
+// propia fila; al abrirla el foco va a «No» y, si se cancela, vuelve al botón
+// que la abrió. Vencido (fecha pasada y aún pendiente): borde izquierdo y
+// «Vencido ·» en color de aviso.
+//
+// Fila entera clicable en P1 (ARC-17), con un «enlace estirado»: el nombre del
+// cliente es el único enlace y su `::after` cubre todo el `li` (`relative`).
+// Así funciona con teclado y «abrir en otra pestaña», sin elementos
+// interactivos anidados. Botones y aviso de error van por encima (`z-10`).
+// Mientras se confirma no hay enlace (ni capa ni nombre): nadie sale de la
+// pantalla a mitad de confirmar. En P3 (sin `clientHref`) y con el cliente
+// borrado la fila no es clicable.
 export function ReminderItem({
   clientName,
   clientHref,
@@ -119,7 +129,7 @@ export function ReminderItem({
 
   return (
     <li
-      className={`flex flex-col gap-1 rounded-md border px-4 py-3 ${
+      className={`relative flex flex-col gap-1 rounded-md border px-4 py-3 ${
         overdue ? "border-warning-border border-l-[3px]" : "border-border-default"
       }`}
     >
@@ -142,10 +152,10 @@ export function ReminderItem({
 
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           {clientName !== undefined &&
-            (clientHref && clientName !== null ? (
+            (clientHref && clientName !== null && confirming === null ? (
               <Link
                 href={clientHref}
-                className="text-text-primary truncate text-sm font-semibold hover:underline"
+                className="text-text-primary truncate text-sm font-semibold after:absolute after:inset-0 after:content-[''] hover:underline"
               >
                 {clientName}
               </Link>
@@ -220,7 +230,7 @@ export function ReminderItem({
       </div>
 
       {error && (
-        <div className="border-warning-border bg-warning-bg flex items-start gap-2 rounded-md border px-3 py-2">
+        <div className="border-warning-border bg-warning-bg relative z-10 flex items-start gap-2 rounded-md border px-3 py-2">
           <span className="text-warning-fg">⚠</span>
           <span className="text-warning-fg text-xs">{error}</span>
         </div>

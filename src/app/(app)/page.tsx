@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery } from "convex/react";
 import { useState } from "react";
+import { EmptyState } from "@/components/empty-state";
 import { ReminderItem } from "@/components/reminder-item";
 import {
   type DueFilter,
@@ -43,10 +44,11 @@ const selectClass =
 // «Próximas» (futuros agrupados por fecha). Filtros (ARC-63): «Cliente» en las
 // dos pestañas y «Fecha de vencimiento» solo en «Hoy». La pestaña y los
 // filtros viven solo en memoria, al volver de editar se abre «Hoy» sin filtros.
-// El nombre del cliente enlaza a su ficha (ARC-64); con un cliente elegido en
-// el filtro, la ficha se abre con Recordatorios arriba. La pestaña «Hoy» lleva
-// el contador de vencidos y de hoy (ARC-65), el mismo de la insignia del menú.
-// El resto de P1 sigue pendiente: ARC-17, ARC-35, ARC-58.
+// Toda la fila enlaza a la ficha del cliente (ARC-64, ARC-17); con un cliente
+// elegido en el filtro, la ficha se abre con Recordatorios arriba. La pestaña
+// «Hoy» lleva el contador de vencidos y de hoy (ARC-65), el mismo de la
+// insignia del menú. Sin nada pendiente ni filtros, «Hoy» muestra «Todo al
+// día» (ARC-17). El resto de P1 sigue pendiente: ARC-35, ARC-58.
 export default function Page() {
   const reminders = useQuery(api.reminders.listPendingByAssignee);
   const currentUser = useQuery(api.users.current);
@@ -187,11 +189,16 @@ export default function Page() {
           <p className="text-text-tertiary text-sm">Cargando…</p>
         ) : tab === "hoy" ? (
           todayVisible.length === 0 ? (
-            <p className="text-text-secondary text-sm">
-              {filtersActive
-                ? "Ningún recordatorio coincide con los filtros."
-                : "No tienes recordatorios para hoy ni vencidos."}
-            </p>
+            filtersActive ? (
+              <p className="text-text-secondary text-sm">
+                Ningún recordatorio coincide con los filtros.
+              </p>
+            ) : (
+              <EmptyState
+                icon="check"
+                message="Todo al día. Sin tareas pendientes hoy."
+              />
+            )
           ) : (
             <ul className="flex flex-col gap-3 text-sm">
               {todayVisible.map(renderItem)}

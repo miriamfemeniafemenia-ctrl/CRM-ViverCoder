@@ -64,3 +64,36 @@ describe("P1: recordatorios (ARC-16)", () => {
     expect(complete).toHaveBeenCalledWith({ id: "r-pasado" });
   });
 });
+
+describe("P1: lista vacía (ARC-17)", () => {
+  const TODO_AL_DIA = "Todo al día. Sin tareas pendientes hoy.";
+
+  test("«Hoy» sin nada pendiente ni filtros: «Todo al día»", async () => {
+    setQuery(api.reminders.listPendingByAssignee, [reminder("r-futuro", "2999-12-31")]);
+    await renderPage();
+    expect(screen.getByText(TODO_AL_DIA)).toBeTruthy();
+    expect(
+      screen.queryByText("No tienes recordatorios para hoy ni vencidos."),
+    ).toBeNull();
+  });
+
+  test("«Hoy» vacía por un filtro: mensaje de filtros, no «Todo al día»", async () => {
+    await renderPage();
+    await userEvent.selectOptions(
+      screen.getByRole("combobox", { name: "Cliente" }),
+      "c-r-futuro",
+    );
+    expect(
+      screen.getByText("Ningún recordatorio coincide con los filtros."),
+    ).toBeTruthy();
+    expect(screen.queryByText(TODO_AL_DIA)).toBeNull();
+  });
+
+  test("«Próximas» vacía mantiene su mensaje", async () => {
+    setQuery(api.reminders.listPendingByAssignee, [reminder("r-pasado", "2000-01-01")]);
+    await renderPage();
+    await userEvent.click(screen.getByRole("button", { name: "Próximas" }));
+    expect(screen.getByText("No tienes recordatorios próximos.")).toBeTruthy();
+    expect(screen.queryByText(TODO_AL_DIA)).toBeNull();
+  });
+});
