@@ -67,7 +67,7 @@ export function ClosedSaleDialog({
         </button>
         <Link
           href={annotateHref}
-          className="bg-primary-500 text-on-brand flex h-12 items-center justify-center rounded-md px-5 font-medium"
+          className="bg-primary-500 text-text-on-brand flex h-12 items-center justify-center rounded-md px-5 font-medium"
         >
           Anotar lo que contrató
         </Link>

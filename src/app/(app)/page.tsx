@@ -122,7 +122,7 @@ export default function Page() {
               onClick={() => setTab(id)}
               className={`flex h-10 items-center gap-2 rounded-md px-4 text-sm font-medium ${
                 tab === id
-                  ? "bg-primary-500 text-on-brand"
+                  ? "bg-primary-500 text-text-on-brand"
                   : "border-border-default text-text-primary border"
               }`}
             >

@@ -40,7 +40,7 @@ export default function Page() {
     <div className="bg-surface-app flex min-h-full flex-1 items-center justify-center p-4">
       <div className="border-border-default bg-surface-card w-full max-w-sm rounded-lg border p-8 shadow-md">
         <div className="mb-8 flex flex-col items-center gap-3">
-          <div className="bg-primary-500 text-on-brand flex h-11 w-11 items-center justify-center rounded-md text-lg font-bold">
+          <div className="bg-primary-500 text-text-on-brand flex h-11 w-11 items-center justify-center rounded-md text-lg font-bold">
             A
           </div>
           <div className="flex flex-col items-center gap-0.5 text-center">
@@ -104,7 +104,7 @@ export default function Page() {
           <button
             type="submit"
             disabled={isLoading || !email.trim() || !password}
-            className="bg-primary-500 text-on-brand flex h-12 w-full items-center justify-center gap-2 rounded-md font-medium disabled:opacity-60"
+            className="bg-primary-500 text-text-on-brand flex h-12 w-full items-center justify-center gap-2 rounded-md font-medium disabled:opacity-60"
           >
             {isLoading ? (
               <>

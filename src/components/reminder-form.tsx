@@ -173,7 +173,7 @@ export function ReminderForm({
         <button
           type="submit"
           disabled={isSaving || !users || (!initialAssignedToId && !currentUser)}
-          className="bg-primary-500 text-on-brand flex h-12 items-center justify-center rounded-md px-5 font-medium disabled:opacity-60"
+          className="bg-primary-500 text-text-on-brand flex h-12 items-center justify-center rounded-md px-5 font-medium disabled:opacity-60"
         >
           {isSaving ? "Guardando…" : submitLabel}
         </button>

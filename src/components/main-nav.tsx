@@ -75,7 +75,7 @@ function CountBadge({ text }: { text: string }) {
   return (
     <span
       aria-hidden="true"
-      className="bg-primary-500 text-on-brand rounded-pill absolute -top-0.5 -right-2 flex h-4 min-w-4 items-center justify-center px-[3px]"
+      className="bg-primary-500 text-text-on-brand rounded-pill absolute -top-0.5 -right-2 flex h-4 min-w-4 items-center justify-center px-[3px]"
       style={{ font: "var(--text-micro)", fontWeight: 700, lineHeight: 1 }}
     >
       {text}
