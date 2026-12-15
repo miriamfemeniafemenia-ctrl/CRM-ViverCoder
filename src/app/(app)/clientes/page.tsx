@@ -2,7 +2,7 @@
 
 import { useQuery } from "convex/react";
 import Link from "next/link";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { FilterChip } from "@/components/filter-chip";
 import { SortToggle } from "@/components/sort-toggle";
 import { PRIORITY_OPTIONS, priorityBadgeClass } from "@/lib/client-form";
@@ -27,12 +27,18 @@ function priorityLabel(priority: Priority) {
 // por prioridad (combinables entre sí y con el buscador) y orden «alta
 // primero». Filtros y orden viven solo en memoria y se aplican en el navegador
 // a lo que devuelve `clients.list` (src/lib/client-list.ts); pasarlos al
-// servidor es ARC-68.
+// servidor es ARC-68. En el móvil los chips se pliegan tras «Filtros (n)»
+// (ARC-80).
 export default function Page() {
   const [search, setSearch] = useState("");
   const [saleStatus, setSaleStatus] = useState<SaleStatus | null>(null);
   const [priority, setPriority] = useState<Priority | null>(null);
   const [priorityFirst, setPriorityFirst] = useState(false);
+  // Panel de filtros en el móvil (ARC-80): empieza plegado. El número del
+  // botón cuenta solo los filtros activos (estado y prioridad), nunca el orden.
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const filtersPanelId = useId();
+  const activeFilters = Number(saleStatus !== null) + Number(priority !== null);
   const clients = useQuery(api.clients.list, { search });
 
   const filtered = filterClients(clients ?? [], { saleStatus, priority });
@@ -47,7 +53,7 @@ export default function Page() {
         <h1 className="text-text-primary text-2xl font-semibold">Clientes</h1>
         <Link
           href="/clientes/nuevo"
-          className="bg-primary-500 text-on-brand flex h-11 items-center justify-center rounded-md px-5 font-medium"
+          className="bg-primary-500 text-text-on-brand flex h-11 items-center justify-center rounded-md px-5 font-medium"
         >
           Nuevo cliente
         </Link>
@@ -63,57 +69,91 @@ export default function Page() {
 
       {showFilters && (
         <div className="mb-4 flex flex-col gap-3">
-          <div
-            role="group"
-            aria-label="Estado"
-            className="flex flex-wrap items-center gap-2"
-          >
-            <span className="text-text-secondary w-full text-sm font-medium sm:w-auto">
-              Estado
+          {/* Móvil (ARC-80): «Filtros» pliega los chips y, plegado, todo cabe
+              en una línea con «Ordenar». En el ordenador el botón no existe,
+              los chips se ven siempre (`md:flex` gana a `hidden`) y esta fila
+              vuelve al final, como antes. */}
+          <div className="flex flex-wrap items-center gap-2 md:order-last">
+            <button
+              type="button"
+              aria-expanded={filtersOpen}
+              aria-controls={filtersPanelId}
+              onClick={() => setFiltersOpen((open) => !open)}
+              className="border-border-default bg-surface-card text-text-primary hover:bg-surface-sunken inline-flex h-8 items-center gap-1 rounded-md border px-3 text-sm font-medium md:hidden"
+            >
+              {activeFilters > 0 ? `Filtros (${activeFilters})` : "Filtros"}
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+                className={`transition-transform ${filtersOpen ? "rotate-180" : ""}`}
+              >
+                <path d="M6 9l6 6 6-6" />
+              </svg>
+            </button>
+            <span className="text-text-secondary ml-auto text-sm font-medium md:ml-0">
+              Ordenar:
             </span>
-            <FilterChip
-              label="Todos"
-              active={saleStatus === null}
-              onClick={() => setSaleStatus(null)}
-            />
-            {SALE_STATUS_OPTIONS.map((option) => (
-              <FilterChip
-                key={option.value}
-                label={option.label}
-                active={saleStatus === option.value}
-                onClick={() => setSaleStatus(option.value)}
-              />
-            ))}
-          </div>
-          <div
-            role="group"
-            aria-label="Prioridad"
-            className="flex flex-wrap items-center gap-2"
-          >
-            <span className="text-text-secondary w-full text-sm font-medium sm:w-auto">
-              Prioridad
-            </span>
-            <FilterChip
-              label="Todas"
-              active={priority === null}
-              onClick={() => setPriority(null)}
-            />
-            {PRIORITY_OPTIONS.map((option) => (
-              <FilterChip
-                key={option.value}
-                label={option.label}
-                active={priority === option.value}
-                onClick={() => setPriority(option.value)}
-              />
-            ))}
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-text-secondary text-sm font-medium">Ordenar:</span>
             <SortToggle
               label="Prioridad"
               active={priorityFirst}
               onToggle={() => setPriorityFirst((on) => !on)}
             />
+          </div>
+          <div
+            id={filtersPanelId}
+            className={`flex-col gap-3 ${filtersOpen ? "flex" : "hidden md:flex"}`}
+          >
+            <div
+              role="group"
+              aria-label="Estado"
+              className="flex flex-wrap items-center gap-2"
+            >
+              <span className="text-text-secondary w-full text-sm font-medium sm:w-auto">
+                Estado
+              </span>
+              <FilterChip
+                label="Todos"
+                active={saleStatus === null}
+                onClick={() => setSaleStatus(null)}
+              />
+              {SALE_STATUS_OPTIONS.map((option) => (
+                <FilterChip
+                  key={option.value}
+                  label={option.label}
+                  active={saleStatus === option.value}
+                  onClick={() => setSaleStatus(option.value)}
+                />
+              ))}
+            </div>
+            <div
+              role="group"
+              aria-label="Prioridad"
+              className="flex flex-wrap items-center gap-2"
+            >
+              <span className="text-text-secondary w-full text-sm font-medium sm:w-auto">
+                Prioridad
+              </span>
+              <FilterChip
+                label="Todas"
+                active={priority === null}
+                onClick={() => setPriority(null)}
+              />
+              {PRIORITY_OPTIONS.map((option) => (
+                <FilterChip
+                  key={option.value}
+                  label={option.label}
+                  active={priority === option.value}
+                  onClick={() => setPriority(option.value)}
+                />
+              ))}
+            </div>
           </div>
         </div>
       )}
@@ -133,7 +173,7 @@ export default function Page() {
           </p>
           <Link
             href="/clientes/nuevo"
-            className="bg-primary-500 text-on-brand flex h-11 items-center justify-center rounded-md px-5 font-medium"
+            className="bg-primary-500 text-text-on-brand flex h-11 items-center justify-center rounded-md px-5 font-medium"
           >
             Crear el primer cliente
           </Link>

@@ -6,8 +6,7 @@ import type { ReactNode } from "react";
 // iconos: `check` (sin recordatorios pendientes, P1), `search` (búsqueda sin
 // resultados) y `claim` (sin siniestros abiertos). Espaciado del original:
 // --space-3/6/10/1 = gap-3, px-6, py-10, mt-1. El texto usa `text-sm
-// leading-normal` (14px/1.5, el --text-body del sistema de diseño): ese token
-// no está definido en src/app/globals.css.
+// leading-normal`: 14px/1.5, lo mismo que --text-body (src/app/globals.css).
 
 type IconName = "check" | "search" | "claim";
 

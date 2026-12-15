@@ -266,7 +266,7 @@ export default function Page({
         </h2>
         <Link
           href={`/clientes/${clientId}/recordatorios/nuevo`}
-          className="bg-primary-500 text-on-brand flex h-10 items-center justify-center rounded-md px-4 text-sm font-medium"
+          className="bg-primary-500 text-text-on-brand flex h-10 items-center justify-center rounded-md px-4 text-sm font-medium"
         >
           Nuevo recordatorio
         </Link>

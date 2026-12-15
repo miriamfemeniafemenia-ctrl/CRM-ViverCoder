@@ -116,7 +116,11 @@ export function ClientForm({
   );
   useEffect(() => {
     if (citiesResult) {
-      dispatch({ type: "citiesLoaded", postalCode: citiesResult.postalCode, cities: citiesResult.cities });
+      dispatch({
+        type: "citiesLoaded",
+        postalCode: citiesResult.postalCode,
+        cities: citiesResult.cities,
+      });
     }
   }, [citiesResult]);
   const suggestedCities =
@@ -279,7 +283,9 @@ export function ClientForm({
           <input
             type="text"
             value={address.street}
-            onChange={(e) => dispatch({ type: "fieldEdited", field: "street", value: e.target.value })}
+            onChange={(e) =>
+              dispatch({ type: "fieldEdited", field: "street", value: e.target.value })
+            }
             disabled={isSaving}
             className={fieldClass}
           />
@@ -289,7 +295,9 @@ export function ClientForm({
             <input
               type="text"
               value={address.number}
-              onChange={(e) => dispatch({ type: "fieldEdited", field: "number", value: e.target.value })}
+              onChange={(e) =>
+                dispatch({ type: "fieldEdited", field: "number", value: e.target.value })
+              }
               disabled={isSaving}
               className={fieldClass}
             />
@@ -298,7 +306,13 @@ export function ClientForm({
             <input
               type="text"
               value={address.floorDoor}
-              onChange={(e) => dispatch({ type: "fieldEdited", field: "floorDoor", value: e.target.value })}
+              onChange={(e) =>
+                dispatch({
+                  type: "fieldEdited",
+                  field: "floorDoor",
+                  value: e.target.value,
+                })
+              }
               disabled={isSaving}
               className={fieldClass}
             />
@@ -309,7 +323,9 @@ export function ClientForm({
             type="text"
             inputMode="numeric"
             value={address.postalCode}
-            onChange={(e) => dispatch({ type: "postalCodeChanged", value: e.target.value })}
+            onChange={(e) =>
+              dispatch({ type: "postalCodeChanged", value: e.target.value })
+            }
             placeholder="46001"
             disabled={isSaving}
             className={fieldClass}
@@ -439,7 +455,7 @@ export function ClientForm({
         <button
           type="submit"
           disabled={isSaving}
-          className="bg-primary-500 text-on-brand flex h-12 items-center justify-center rounded-md px-5 font-medium disabled:opacity-60"
+          className="bg-primary-500 text-text-on-brand flex h-12 items-center justify-center rounded-md px-5 font-medium disabled:opacity-60"
         >
           {isSaving ? "Guardando…" : submitLabel}
         </button>

@@ -186,7 +186,7 @@ export function ReminderItem({
                 type="button"
                 onClick={handleConfirm}
                 disabled={isSaving}
-                className="bg-primary-500 text-on-brand relative h-7 rounded-md px-3 text-xs font-medium before:absolute before:inset-x-0 before:-inset-y-2 disabled:opacity-60"
+                className="bg-primary-500 text-text-on-brand relative h-7 rounded-md px-3 text-xs font-medium before:absolute before:inset-x-0 before:-inset-y-2 disabled:opacity-60"
               >
                 Sí
               </button>
