@@ -14,6 +14,7 @@ type AnyRef = FunctionReference<"query" | "mutation">;
 
 const state = {
   queryResults: new Map<string, unknown>(),
+  queryArgs: new Map<string, unknown>(),
   mutationSpies: new Map<string, Mock>(),
 };
 
@@ -31,12 +32,20 @@ export function mockMutation(ref: FunctionReference<"mutation">): Mock {
 
 export function resetConvexMock() {
   state.queryResults.clear();
+  state.queryArgs.clear();
   state.mutationSpies.clear();
+}
+
+// Últimos argumentos con los que el componente llamó a la query (ARC-68), para
+// comprobar lo que se envía al servidor.
+export function lastQueryArgs(ref: FunctionReference<"query">): unknown {
+  return state.queryArgs.get(getFunctionName(ref));
 }
 
 // Sin respuesta configurada, `undefined`: lo mismo que «cargando».
 export function useQueryMock(ref: AnyRef, args?: unknown): unknown {
   if (args === "skip") return undefined;
+  state.queryArgs.set(getFunctionName(ref), args);
   return state.queryResults.get(getFunctionName(ref));
 }
 

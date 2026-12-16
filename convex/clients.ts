@@ -33,6 +33,14 @@ const pickerClientValidator = v.object({
   saleStatus: saleStatusValidator,
 });
 
+// Proyección de la lista P2 (ARC-68): solo lo que se pinta en cada fila.
+const listClientValidator = v.object({
+  _id: v.id("clients"),
+  name: v.string(),
+  saleStatus: saleStatusValidator,
+  priority: priorityValidator,
+});
+
 const PICKER_MIN_TERM = 2;
 const PICKER_MAX_RESULTS = 10;
 const PHONE_SEPARATORS_RE = /[\s\-.()]/g;
@@ -168,27 +176,55 @@ export const citiesForPostalCode = query({
     }
     return {
       postalCode,
-      cities: [...cities].sort((a, b) => a.localeCompare(b, "es")).slice(0, CITIES_MAX_RESULTS),
+      cities: [...cities]
+        .sort((a, b) => a.localeCompare(b, "es"))
+        .slice(0, CITIES_MAX_RESULTS),
     };
   },
 });
 
+// Lista P2 (ARC-9) con filtros por estado de venta y prioridad en el servidor
+// (ARC-68). Devuelve solo lo que pinta P2 (`listClientValidator`): nada de DNI,
+// correo, dirección, etc. Orden: fecha de alta, la más reciente primero.
+// - Con estado: índice `by_saleStatus_createdAt` (+ filtro de prioridad si la
+//   hay). Solo prioridad: `by_priority_createdAt`. Sin filtros: `by_createdAt`.
+// - El buscador sigue siendo un substring en memoria sobre lo leído: Convex no
+//   tiene "contains" sin search index, que cambiaría la semántica (prefijo de
+//   palabra). Sin filtros se sigue leyendo toda la cartera.
+// `priority` es obligatoria en el schema y Convex valida todos los documentos
+// al desplegar: por eso el índice de prioridad y `returns` no necesitan valor
+// por defecto. Si algún día pasa a ser opcional, ese cambio debe traer su
+// migración (convex/schema.test.ts lo vigila).
+// Sin sesión devuelve [] sin leer datos.
 export const list = query({
-  args: { search: v.optional(v.string()) },
+  args: {
+    search: v.optional(v.string()),
+    saleStatus: v.optional(saleStatusValidator),
+    priority: v.optional(priorityValidator),
+  },
+  returns: v.array(listClientValidator),
   handler: async (ctx, args) => {
     const user = await getTeamUser(ctx);
     if (user === null) {
       return [];
     }
-    const all = await ctx.db
-      .query("clients")
-      .withIndex("by_createdAt")
-      .order("desc")
-      .collect();
+    const { saleStatus, priority } = args;
+    const clients = ctx.db.query("clients");
+    const indexed =
+      saleStatus !== undefined
+        ? clients.withIndex("by_saleStatus_createdAt", (q) =>
+            q.eq("saleStatus", saleStatus),
+          )
+        : priority !== undefined
+          ? clients.withIndex("by_priority_createdAt", (q) => q.eq("priority", priority))
+          : clients.withIndex("by_createdAt");
+    const filtered =
+      saleStatus !== undefined && priority !== undefined
+        ? indexed.filter((q) => q.eq(q.field("priority"), priority))
+        : indexed;
+    const all = await filtered.order("desc").collect();
     const term = args.search?.trim().toLowerCase();
-    // Filtro por substring en memoria: Convex no soporta "contains" server-side
-    // sin un search index, que cambiaría la semántica de búsqueda.
-    return term
+    const matches = term
       ? all.filter(
           (c) =>
             c.name.toLowerCase().includes(term) ||
@@ -196,6 +232,12 @@ export const list = query({
             (c.email && c.email.toLowerCase().includes(term)),
         )
       : all;
+    return matches.map((c) => ({
+      _id: c._id,
+      name: c.name,
+      saleStatus: c.saleStatus,
+      priority: c.priority,
+    }));
   },
 });
 
@@ -211,7 +253,7 @@ export const get = query({
 });
 
 // Selector de cliente de "Anotar interacción" (ARC-72). A diferencia de `list`
-// (que devuelve la cartera entera con todos los campos) exige un término de
+// (que devuelve la cartera entera, o la filtrada por estado/prioridad) exige un término de
 // al menos PICKER_MIN_TERM caracteres, devuelve como mucho PICKER_MAX_RESULTS
 // filas y solo los campos de `pickerClientValidator`. Mismo criterio de
 // coincidencia que `list` (substring en minúsculas, literal: sin normalizar
@@ -241,7 +283,10 @@ export const searchForPicker = query({
       phone?: string;
       saleStatus: "interesado" | "presupuesto" | "cerrado" | "perdido";
     }> = [];
-    for await (const c of ctx.db.query("clients").withIndex("by_createdAt").order("desc")) {
+    for await (const c of ctx.db
+      .query("clients")
+      .withIndex("by_createdAt")
+      .order("desc")) {
       const matches =
         c.name.toLowerCase().includes(term) ||
         (c.email?.toLowerCase().includes(term) ?? false) ||
@@ -251,7 +296,12 @@ export const searchForPicker = query({
               c.phone.replace(PHONE_SEPARATORS_RE, "").includes(digitsTerm))
           : false);
       if (!matches) continue;
-      results.push({ _id: c._id, name: c.name, phone: c.phone, saleStatus: c.saleStatus });
+      results.push({
+        _id: c._id,
+        name: c.name,
+        phone: c.phone,
+        saleStatus: c.saleStatus,
+      });
       if (results.length >= PICKER_MAX_RESULTS) break;
     }
     return results;

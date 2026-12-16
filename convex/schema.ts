@@ -103,6 +103,11 @@ export default defineSchema({
     .index("by_saleStatus", ["saleStatus"])
     .index("by_assignedAgent", ["assignedAgentId"])
     .index("by_createdAt", ["createdAt"])
+    // Filtros de la lista P2 en el servidor (ARC-68), con el mismo orden por
+    // fecha de alta que `by_createdAt`. `by_priority_createdAt` depende de que
+    // `priority` sea obligatoria (ver convex/schema.test.ts).
+    .index("by_saleStatus_createdAt", ["saleStatus", "createdAt"])
+    .index("by_priority_createdAt", ["priority", "createdAt"])
     // Sugerencias de población por código postal (ARC-66).
     .index("by_postalCode", ["address.postalCode"])
     // Índice para la comprobación de unicidad del DNI/NIE que hacen las

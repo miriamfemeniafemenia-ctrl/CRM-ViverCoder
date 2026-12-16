@@ -253,6 +253,10 @@ describe("política de acceso: sesión ajena al equipo", () => {
   test("sin ninguna sesión, las queries también devuelven vacío", async () => {
     const s = await setup();
     expect(await s.t.query(api.clients.list, {})).toEqual([]);
+    // También con los filtros del servidor (ARC-68).
+    expect(
+      await s.t.query(api.clients.list, { saleStatus: "presupuesto", priority: "alta" }),
+    ).toEqual([]);
     expect(await s.t.query(api.users.current, {})).toBeNull();
     expect(
       await s.t.query(api.clients.citiesForPostalCode, { postalCode: "46001" }),
