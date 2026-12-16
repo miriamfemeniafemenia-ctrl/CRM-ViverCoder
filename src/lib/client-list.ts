@@ -1,37 +1,20 @@
-import type { Priority, SaleStatus } from "../types";
+import type { Priority } from "../types";
 import { DEFAULT_PRIORITY } from "./client-form";
 
-// Filtros y orden de la lista de clientes P2 (ARC-34). Funciones puras sobre lo
-// que devuelve `clients.list` (ya filtrado por el buscador y ordenado por fecha
-// de alta, la más reciente primero). Se filtra en el navegador; pasarlo al
-// servidor es ARC-68.
+// Orden y prioridad de la lista de clientes P2 (ARC-34). Los filtros por
+// estado y prioridad los aplica el servidor (`clients.list`, ARC-68); aquí
+// queda el orden «alta primero», que se hace en el navegador sobre lo que
+// devuelve `clients.list` (ya ordenado por fecha de alta, la más reciente
+// primero).
 
-// Lo mínimo que necesitan estas funciones; `clients.list` devuelve el documento
-// completo. `priority` es opcional por los documentos escritos a mano sin ella.
-type ListedClient = { saleStatus: SaleStatus; priority?: Priority };
+// Lo mínimo que necesitan estas funciones. `priority` es obligatoria en el
+// schema (Convex no guarda un cliente sin ella); el tipo opcional y
+// `DEFAULT_PRIORITY` son solo una salvaguarda, la misma que en P3.
+type ListedClient = { priority?: Priority };
 
-// Prioridad efectiva de un cliente: la única fuente para el badge, el filtro y
-// el orden, para que no puedan divergir con un documento sin `priority` (misma
-// salvaguarda que P3).
+// Prioridad efectiva de un cliente: la única fuente para el badge y el orden.
 export function clientPriority(client: ListedClient): Priority {
   return client.priority ?? DEFAULT_PRIORITY;
-}
-
-// `null` en un campo = «todos».
-export type ClientFilters = {
-  saleStatus: SaleStatus | null;
-  priority: Priority | null;
-};
-
-export function filterClients<T extends ListedClient>(
-  clients: readonly T[],
-  { saleStatus, priority }: ClientFilters,
-): T[] {
-  return clients.filter(
-    (client) =>
-      (saleStatus === null || client.saleStatus === saleStatus) &&
-      (priority === null || clientPriority(client) === priority),
-  );
 }
 
 const PRIORITY_RANK: Record<Priority, number> = { alta: 0, media: 1, baja: 2 };

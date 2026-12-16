@@ -2,12 +2,14 @@ import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, test } from "vitest";
 import { api } from "../../../../convex/_generated/api";
-import { setQuery } from "@/test/convex-mock";
+import { lastQueryArgs, setQuery } from "@/test/convex-mock";
 import Page from "./page";
 
 // P2 «Clientes» (ARC-34): prioridad visible, filtros por estado y prioridad
-// combinables, y orden «alta primero». El mock de Convex se limpia antes y
-// después de cada prueba (src/test/setup.ts).
+// combinables, y orden «alta primero». Desde ARC-68 los filtros los aplica el
+// servidor: aquí se comprueban los argumentos que se envían y se pinta lo que
+// devuelve el mock. El mock de Convex se limpia antes y después de cada prueba
+// (src/test/setup.ts).
 
 const client = (id: string, saleStatus: string, priority?: string) => ({
   _id: id,
@@ -51,6 +53,8 @@ const filtersPanel = () =>
   document.getElementById(filtersButton().getAttribute("aria-controls") ?? "");
 // Como una persona en el móvil: desplegar antes de pulsar los chips.
 const openFilters = () => userEvent.click(filtersButton());
+const listArgs = () => lastQueryArgs(api.clients.list);
+const clientList = () => screen.getByRole("list");
 
 describe("P2: filtros plegables en el móvil (ARC-80)", () => {
   test("empieza plegado; en el ordenador el panel se ve igual (`md:flex`)", async () => {
@@ -90,7 +94,11 @@ describe("P2: filtros plegables en el móvil (ARC-80)", () => {
     // Plegar no quita los filtros: el número sigue avisando.
     await userEvent.click(filtersButton());
     expect(filtersButton().textContent).toBe("Filtros (2)");
-    expect(rowNames()).toEqual(["Cliente 3"]);
+    expect(listArgs()).toEqual({
+      search: "",
+      saleStatus: "interesado",
+      priority: "alta",
+    });
 
     await openFilters();
     await userEvent.click(chip("Prioridad", "Todas"));
@@ -114,32 +122,68 @@ describe("P2: prioridad (ARC-34)", () => {
     expect(classes(oldPrio)).toContain("bg-priority-media-bg");
   });
 
-  test("filtro «Alta»: solo los de alta, con el chip marcado", async () => {
+  test("filtro «Alta»: se pide al servidor y el chip queda marcado", async () => {
     await renderPage();
+    expect(listArgs()).toEqual({ search: "" });
     await openFilters();
     await userEvent.click(chip("Prioridad", "Alta"));
-    expect(rowNames()).toEqual(["Cliente 2", "Cliente 3"]);
+    expect(listArgs()).toEqual({ search: "", priority: "alta" });
     expect(chip("Prioridad", "Alta").getAttribute("aria-pressed")).toBe("true");
     expect(chip("Prioridad", "Todas").getAttribute("aria-pressed")).toBe("false");
   });
 
-  test("estado y prioridad se combinan; «Todas» y «Todos» los quitan", async () => {
+  test("estado y prioridad se combinan; «Todas» y «Todos» los quitan sin enviar null", async () => {
     await renderPage();
     await openFilters();
     await userEvent.click(chip("Prioridad", "Alta"));
     await userEvent.click(chip("Estado", "Interesado"));
-    expect(rowNames()).toEqual(["Cliente 3"]);
+    expect(listArgs()).toEqual({
+      search: "",
+      saleStatus: "interesado",
+      priority: "alta",
+    });
 
     await userEvent.click(chip("Prioridad", "Todas"));
-    expect(rowNames()).toEqual(["Cliente 1", "Cliente 3", "Cliente 5"]);
+    expect(listArgs()).toEqual({ search: "", saleStatus: "interesado" });
     await userEvent.click(chip("Estado", "Todos"));
-    expect(rowNames()).toEqual([
-      "Cliente 1",
-      "Cliente 2",
-      "Cliente 3",
-      "Cliente 4",
-      "Cliente 5",
-    ]);
+    // Ni `null` ni claves con `undefined`.
+    expect(listArgs()).toStrictEqual({ search: "" });
+  });
+
+  test("lo que devuelve el servidor es lo que se pinta", async () => {
+    await renderPage([CLIENTS[1], CLIENTS[2]]);
+    expect(rowNames()).toEqual(["Cliente 2", "Cliente 3"]);
+  });
+
+  test("mientras llega el resultado nuevo se ve el anterior, atenuado y con aria-busy", async () => {
+    await renderPage();
+    expect(clientList().getAttribute("aria-busy")).not.toBe("true");
+    expect(classes(clientList())).not.toContain("opacity-60");
+
+    // El servidor aún no ha respondido a la consulta nueva.
+    setQuery(api.clients.list, undefined);
+    await openFilters();
+    await userEvent.click(chip("Prioridad", "Alta"));
+    expect(screen.queryByText("Cargando…")).toBeNull();
+    expect(screen.getByRole("group", { name: "Prioridad" })).toBeTruthy();
+    expect(rowNames()).toHaveLength(5);
+    expect(clientList().getAttribute("aria-busy")).toBe("true");
+    expect(classes(clientList())).toContain("opacity-60");
+
+    // Llega la respuesta: filas nuevas y sin aviso.
+    setQuery(api.clients.list, [CLIENTS[1], CLIENTS[2]]);
+    await userEvent.click(chip("Estado", "Todos"));
+    expect(rowNames()).toEqual(["Cliente 2", "Cliente 3"]);
+    expect(clientList().getAttribute("aria-busy")).not.toBe("true");
+    expect(classes(clientList())).not.toContain("opacity-60");
+  });
+
+  test("primera carga: «Cargando…»", async () => {
+    // Sin respuesta configurada el mock devuelve `undefined` (cargando).
+    await act(async () => {
+      render(<Page />);
+    });
+    expect(screen.getByText("Cargando…")).toBeTruthy();
   });
 
   test("ordenar por prioridad: alta, media, baja; otra vez vuelve al orden original", async () => {
@@ -167,13 +211,30 @@ describe("P2: prioridad (ARC-34)", () => {
     ]);
   });
 
-  test("filtros sin resultados: mensaje de filtros", async () => {
+  test("filtros sin resultados: mensaje de filtros y los chips siguen", async () => {
     await renderPage();
     await openFilters();
     await userEvent.click(chip("Prioridad", "Baja"));
+    // El servidor responde vacío a la combinación.
+    setQuery(api.clients.list, []);
     await userEvent.click(chip("Estado", "Cerrado"));
     expect(rowNames()).toEqual([]);
     expect(screen.getByText("Ningún cliente coincide con los filtros.")).toBeTruthy();
+    expect(screen.queryByText("Todavía no hay ningún cliente registrado.")).toBeNull();
+    expect(chip("Estado", "Cerrado").getAttribute("aria-pressed")).toBe("true");
+  });
+
+  test("búsqueda sin resultados (con o sin filtros): mensaje de búsqueda", async () => {
+    await renderPage();
+    await openFilters();
+    await userEvent.click(chip("Prioridad", "Baja"));
+    setQuery(api.clients.list, []);
+    await userEvent.type(screen.getByRole("searchbox"), "zz");
+    expect(
+      screen.getByText("No se encontró ningún cliente con ese criterio."),
+    ).toBeTruthy();
+    expect(screen.queryByText("Ningún cliente coincide con los filtros.")).toBeNull();
+    expect(listArgs()).toEqual({ search: "zz", priority: "baja" });
   });
 
   test("sin clientes: el mensaje de siempre y sin filtros", async () => {
