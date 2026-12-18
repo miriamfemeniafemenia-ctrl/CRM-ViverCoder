@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useId, useState } from "react";
 import { FilterChip } from "@/components/filter-chip";
 import { SortToggle } from "@/components/sort-toggle";
-import { PRIORITY_OPTIONS, priorityBadgeClass } from "@/lib/client-form";
+import { PRIORITY_OPTIONS, priorityBadgeClass, priorityLabel } from "@/lib/client-form";
 import { clientPriority, sortByPriority } from "@/lib/client-list";
 import {
   SALE_STATUS_OPTIONS,
@@ -16,10 +16,6 @@ import type { Priority, SaleStatus } from "@/types";
 import { api } from "../../../../convex/_generated/api";
 
 const badgeClass = "rounded-pill px-3 py-1 text-xs font-medium whitespace-nowrap";
-
-function priorityLabel(priority: Priority) {
-  return PRIORITY_OPTIONS.find((o) => o.value === priority)?.label ?? priority;
-}
 
 // /clientes — P2, lista de clientes con buscador (ARC-9/F2). El estado de venta
 // sale de src/lib/sale-status.ts, compartido con la ficha P3 (ARC-77).

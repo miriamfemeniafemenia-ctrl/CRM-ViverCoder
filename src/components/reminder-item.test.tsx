@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ConvexError } from "convex/values";
 import { describe, expect, test, vi } from "vitest";
@@ -202,5 +202,55 @@ describe("ReminderItem: vencido (ARC-16)", () => {
     const { item } = renderItem({ overdue: false });
     expect(item.textContent).not.toContain("Vencido");
     expect(item.className).not.toContain("border-warning-border");
+  });
+});
+
+describe("ReminderItem: insignia de prioridad del cliente (ARC-35)", () => {
+  const p1Props = {
+    clientName: "Laura Gómez",
+    clientHref: "/clientes/c1",
+    clientPriority: "alta" as const,
+  };
+  const badge = (item: HTMLElement) =>
+    item.querySelector<HTMLElement>('[data-testid="client-priority"]');
+
+  test("muestra «Alta» con su color, y «Prioridad» para lectores de pantalla", () => {
+    const { item } = renderItem(p1Props);
+    const el = badge(item);
+    expect(el?.textContent).toBe("Prioridad Alta");
+    expect(classes(el)).toContain("bg-priority-alta-bg");
+    expect(el?.querySelector(".sr-only")?.textContent).toBe("Prioridad ");
+  });
+
+  test("sin la prop (P3) o con `null` (cliente borrado) no hay insignia", () => {
+    const p3 = renderItem({ clientName: "Laura Gómez" });
+    expect(badge(p3.item)).toBeNull();
+    cleanup();
+    const borrado = renderItem({ ...p1Props, clientName: null, clientPriority: null });
+    expect(badge(borrado.item)).toBeNull();
+  });
+
+  test("no es un control y los botones siguen encima del enlace sin enlazar a la ficha", () => {
+    const { item } = renderItem(p1Props);
+    const el = badge(item)!;
+    expect(el.closest("a, button")).toBeNull();
+    expect(el.querySelector("a, button")).toBeNull();
+    for (const control of [
+      within(item).getByRole("button", { name: "Marcar como hecho" }),
+      within(item).getByRole("link", { name: "Editar recordatorio" }),
+      within(item).getByRole("button", { name: "Eliminar recordatorio" }),
+    ]) {
+      expect(classes(control)).toEqual(expect.arrayContaining(["relative", "z-10"]));
+      expect(control.getAttribute("href")).not.toBe("/clientes/c1");
+    }
+  });
+
+  test("al confirmar, la insignia sigue y no queda ningún enlace", async () => {
+    const { item } = renderItem(p1Props);
+    await userEvent.click(
+      within(item).getByRole("button", { name: "Marcar como hecho" }),
+    );
+    expect(badge(item)?.textContent).toBe("Prioridad Alta");
+    expect(within(item).queryAllByRole("link")).toEqual([]);
   });
 });
