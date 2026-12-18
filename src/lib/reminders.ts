@@ -74,6 +74,10 @@ export function sortByClientPriority<T extends PrioritizedReminder>(
 // Pestaña «Hoy» (ARC-35): primero los vencidos (`date < today`, la misma
 // definición que `overdue` en la fila) y después los de hoy; cada grupo por
 // `sortByClientPriority`.
+// Precondición: recibe solo recordatorios vencidos o de hoy (`date <= today`),
+// es decir, la parte `dueOrToday` de `splitRemindersByToday`. No filtra los
+// futuros: si recibiera alguno, lo pondría en el segundo grupo junto a los de
+// hoy.
 export function orderDueOrToday<T extends PrioritizedReminder>(
   items: readonly T[],
   today: string,
