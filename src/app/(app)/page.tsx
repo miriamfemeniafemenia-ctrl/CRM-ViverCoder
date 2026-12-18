@@ -14,7 +14,9 @@ import {
   filterByDue,
   formatLongDate,
   groupByDate,
+  orderDueOrToday,
   resolveClientFilter,
+  sortByClientPriority,
   splitRemindersByToday,
 } from "@/lib/reminders";
 import { clientPageHref } from "@/lib/client-nav";
@@ -48,7 +50,10 @@ const selectClass =
 // elegido en el filtro, la ficha se abre con Recordatorios arriba. La pestaña
 // «Hoy» lleva el contador de vencidos y de hoy (ARC-65), el mismo de la
 // insignia del menú. Sin nada pendiente ni filtros, «Hoy» muestra «Todo al
-// día» (ARC-17). El resto de P1 sigue pendiente: ARC-35, ARC-58.
+// día» (ARC-17). Orden por prioridad del cliente (ARC-35): en «Hoy», vencidos
+// y después los de hoy, cada grupo alta → media → baja; en «Próximas», por
+// fecha y dentro de cada fecha por prioridad; cada fila lleva la insignia de
+// prioridad. El resto de P1 sigue pendiente: ARC-58.
 export default function Page() {
   const reminders = useQuery(api.reminders.listPendingByAssignee);
   const currentUser = useQuery(api.users.current);
@@ -77,6 +82,7 @@ export default function Page() {
       <ReminderItem
         key={reminder._id}
         clientName={reminder.clientName}
+        clientPriority={reminder.clientPriority}
         clientHref={clientPageHref(reminder.clientId, {
           filtered: resolvedClient !== null,
         })}
@@ -96,7 +102,8 @@ export default function Page() {
     filterByClient(reminders ?? [], resolvedClient),
     today,
   );
-  const todayVisible = filterByDue(dueOrToday, dueFilter, today);
+  // Orden de «Hoy» (ARC-35): vencidos y luego hoy, cada grupo por prioridad.
+  const todayVisible = orderDueOrToday(filterByDue(dueOrToday, dueFilter, today), today);
   // Contador de la pestaña «Hoy» (ARC-65): total real de vencidos y de hoy, sin
   // filtros (el mismo valor que la insignia del menú). Se calcula con la lista
   // que P1 ya tiene cargada, sin una segunda suscripción.
@@ -217,7 +224,9 @@ export default function Page() {
                 <h2 className="text-text-primary text-sm font-semibold first-letter:uppercase">
                   {formatLongDate(date)}
                 </h2>
-                <ul className="flex flex-col gap-3 text-sm">{items.map(renderItem)}</ul>
+                <ul className="flex flex-col gap-3 text-sm">
+                  {sortByClientPriority(items).map(renderItem)}
+                </ul>
               </section>
             ))}
           </div>

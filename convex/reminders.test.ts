@@ -517,3 +517,67 @@ describe("listPendingByClient", () => {
     expect(list.map((r) => r._id)).toEqual([ids.a, ...sameDay, s.reminderId]);
   });
 });
+
+// P1 (ARC-35): cada recordatorio lleva la prioridad de su cliente. El orden
+// por prioridad lo hace la pantalla; el servidor sigue por fecha y `_id`.
+describe("reminders.listPendingByAssignee: prioridad del cliente (ARC-35)", () => {
+  async function seeded() {
+    const s = await setup(); // un recordatorio FUTURE de un cliente «media»
+    const ids = await s.t.run(async (ctx) => {
+      const client = (name: string, priority: "alta" | "media" | "baja") =>
+        ctx.db.insert("clients", {
+          name,
+          channel: "llamada",
+          saleStatus: "interesado",
+          priority,
+          createdAt: 0,
+        });
+      const alta = await client("Cliente alta", "alta");
+      const baja = await client("Cliente baja", "baja");
+      const reminder = (clientId: Id<"clients">, date: string) =>
+        ctx.db.insert("reminders", {
+          clientId,
+          date,
+          note: "Nota",
+          status: "pendiente",
+          createdById: s.miriam,
+          assignedToId: s.monica,
+        });
+      return {
+        alta,
+        baja,
+        rAlta: await reminder(alta, FUTURE_2),
+        rBaja: await reminder(baja, PAST),
+      };
+    });
+    return { s, ...ids };
+  }
+  const listMine = (s: Ctx) =>
+    s.as(s.monica).query(api.reminders.listPendingByAssignee, {});
+
+  test("cada fila trae la prioridad de su cliente; el orden sigue siendo por fecha", async () => {
+    const { s, rAlta, rBaja } = await seeded();
+    const rows = await listMine(s);
+    expect(rows.map((r) => [r._id, r.clientName, r.clientPriority])).toEqual([
+      [rBaja, "Cliente baja", "baja"],
+      [rAlta, "Cliente alta", "alta"],
+      [s.reminderId, "Cliente", "media"],
+    ]);
+  });
+
+  test("con el cliente borrado, nombre y prioridad son null", async () => {
+    const { s, baja, rBaja } = await seeded();
+    await s.t.run((ctx) => ctx.db.delete(baja));
+    const row = (await listMine(s)).find((r) => r._id === rBaja);
+    expect(row).toMatchObject({ clientName: null, clientPriority: null });
+  });
+
+  test("tras clients.setPriority, una nueva ejecución devuelve la prioridad actualizada", async () => {
+    const { s, baja, rBaja } = await seeded();
+    await s
+      .as(s.miriam)
+      .mutation(api.clients.setPriority, { id: baja, priority: "alta" });
+    const row = (await listMine(s)).find((r) => r._id === rBaja);
+    expect(row?.clientPriority).toBe("alta");
+  });
+});

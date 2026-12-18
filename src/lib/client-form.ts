@@ -86,8 +86,7 @@ export function provinceFromPostalCode(raw: string): string | null {
 // Comparación solo para el aviso visual: sin mayúsculas, acentos ni espacios
 // de los extremos. Nunca se usa para reescribir lo que escribe el usuario.
 function sameProvince(a: string, b: string) {
-  const norm = (s: string) =>
-    s.normalize("NFD").replace(/[̀-ͯ]/g, "").trim().toLowerCase();
+  const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").trim().toLowerCase();
   return norm(a) === norm(b);
 }
 
@@ -132,7 +131,9 @@ export function initialAddressState(address?: Doc<"clients">["address"]): Addres
   // del código; si no (o hay provincia sin código), es una elección manual. La
   // población guardada es "manual" (no se pisa); vacía, "auto".
   const provinceSource: Source =
-    province === "" || (expected !== null && sameProvince(province, expected)) ? "auto" : "manual";
+    province === "" || (expected !== null && sameProvince(province, expected))
+      ? "auto"
+      : "manual";
   return {
     street: address?.street ?? "",
     number: address?.number ?? "",
@@ -233,6 +234,11 @@ export const PRIORITY_OPTIONS: readonly { value: Priority; label: string }[] = [
   { value: "baja", label: "Baja" },
 ];
 export const DEFAULT_PRIORITY: Priority = "media";
+
+// «Alta», «Media» o «Baja»: texto del badge de prioridad (P2, P1).
+export function priorityLabel(priority: Priority): string {
+  return PRIORITY_OPTIONS.find((o) => o.value === priority)?.label ?? priority;
+}
 
 // Colores del badge de prioridad de P3 (ARC-33). Clases literales: Tailwind
 // solo genera las que ve escritas en el código.
@@ -337,7 +343,9 @@ export function formToPayload(fields: ClientFormFields, address: AddressState) {
     street: optional(address.street),
     number: optional(address.number),
     floorDoor: optional(address.floorDoor),
-    postalCode: rawPostalCode ? (normalizePostalCode(rawPostalCode) ?? rawPostalCode) : undefined,
+    postalCode: rawPostalCode
+      ? (normalizePostalCode(rawPostalCode) ?? rawPostalCode)
+      : undefined,
     city: optional(address.city),
     province: optional(address.province),
   };

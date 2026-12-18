@@ -196,8 +196,10 @@ export const complete = mutation({
   },
 });
 
-// P1 — recordatorios pendientes de quien está conectado, con el nombre del
-// cliente. Sin filtrar por fecha (vencidos, de hoy y futuros): el corte por
+// P1 — recordatorios pendientes de quien está conectado, con el nombre y la
+// prioridad del cliente (`clientPriority`, ARC-35; ambos `null` si el cliente
+// ya no existe). Orden: fecha y `_id`; el orden por prioridad lo hace P1
+// (src/lib/reminders.ts). Sin filtrar por fecha (vencidos, de hoy y futuros): el corte por
 // "hoy" es ARC-63, la pestaña "Próximas" es ARC-62, ninguno de los dos entra
 // en este ticket. userId siempre sale de la sesión (getTeamUser), nunca de
 // un argumento — no hay forma de pedir la lista de otra persona.
@@ -220,11 +222,16 @@ export const listPendingByAssignee = query({
       .collect();
     const clientIds = [...new Set(reminders.map((r) => r.clientId))];
     const clients = await Promise.all(clientIds.map((id) => ctx.db.get(id)));
-    const clientNameById = new Map(
-      clientIds.map((id, i) => [id, clients[i]?.name ?? null]),
-    );
+    const clientById = new Map(clientIds.map((id, i) => [id, clients[i] ?? null]));
     return reminders
-      .map((r) => ({ ...r, clientName: clientNameById.get(r.clientId) ?? null }))
+      .map((r) => {
+        const client = clientById.get(r.clientId) ?? null;
+        return {
+          ...r,
+          clientName: client?.name ?? null,
+          clientPriority: client?.priority ?? null,
+        };
+      })
       .sort((a, b) => a.date.localeCompare(b.date) || a._id.localeCompare(b._id));
   },
 });

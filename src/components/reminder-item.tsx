@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { priorityBadgeClass, priorityLabel } from "@/lib/client-form";
 import { reminderErrorMessage } from "@/lib/reminders";
+import type { Priority } from "@/types";
 
 const iconProps = {
   width: 15,
@@ -48,10 +50,12 @@ const CONFIRM: Record<Pending, { question: string; fallback: string }> = {
 // interactivos anidados. Botones y aviso de error van por encima (`z-10`).
 // Mientras se confirma no hay enlace (ni capa ni nombre): nadie sale de la
 // pantalla a mitad de confirmar. En P3 (sin `clientHref`) y con el cliente
-// borrado la fila no es clicable.
+// borrado la fila no es clicable. En P1 el nombre lleva al lado la insignia de
+// prioridad del cliente (ARC-35).
 export function ReminderItem({
   clientName,
   clientHref,
+  clientPriority,
   date,
   note,
   assignedTo,
@@ -67,6 +71,10 @@ export function ReminderItem({
   // Solo P1 (ARC-64): convierte el nombre en un enlace a la ficha. Sin enlace si
   // no se pasa o si el cliente ya no existe (`clientName === null`).
   clientHref?: string;
+  // Solo P1 (ARC-35): insignia de prioridad junto al nombre. `undefined` (P3)
+  // o `null` (cliente borrado): sin insignia. No es un control: pulsarla es
+  // pulsar la fila (enlace estirado).
+  clientPriority?: Priority | null;
   date: string;
   note: string;
   assignedTo: string;
@@ -151,19 +159,31 @@ export function ReminderItem({
         )}
 
         <div className="flex min-w-0 flex-1 flex-col gap-1">
-          {clientName !== undefined &&
-            (clientHref && clientName !== null && confirming === null ? (
-              <Link
-                href={clientHref}
-                className="text-text-primary truncate text-sm font-semibold after:absolute after:inset-0 after:content-[''] hover:underline"
-              >
-                {clientName}
-              </Link>
-            ) : (
-              <span className="text-text-primary truncate text-sm font-semibold">
-                {clientName ?? "Cliente no disponible"}
-              </span>
-            ))}
+          {clientName !== undefined && (
+            <div className="flex min-w-0 items-center gap-2">
+              {clientHref && clientName !== null && confirming === null ? (
+                <Link
+                  href={clientHref}
+                  className="text-text-primary truncate text-sm font-semibold after:absolute after:inset-0 after:content-[''] hover:underline"
+                >
+                  {clientName}
+                </Link>
+              ) : (
+                <span className="text-text-primary truncate text-sm font-semibold">
+                  {clientName ?? "Cliente no disponible"}
+                </span>
+              )}
+              {clientPriority && (
+                <span
+                  data-testid="client-priority"
+                  className={`rounded-pill shrink-0 px-2 py-0.5 text-xs font-medium whitespace-nowrap ${priorityBadgeClass(clientPriority)}`}
+                >
+                  <span className="sr-only">Prioridad </span>
+                  {priorityLabel(clientPriority)}
+                </span>
+              )}
+            </div>
+          )}
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
             <span
               className={`font-medium ${overdue ? "text-warning-fg" : "text-text-primary"}`}

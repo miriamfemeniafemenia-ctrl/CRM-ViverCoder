@@ -19,10 +19,16 @@ export function clientPriority(client: ListedClient): Priority {
 
 const PRIORITY_RANK: Record<Priority, number> = { alta: 0, media: 1, baja: 2 };
 
+// Alta 0, media 1, baja 2: el único criterio de orden por prioridad (P2 y P1,
+// ARC-35).
+export function priorityRank(priority: Priority): number {
+  return PRIORITY_RANK[priority];
+}
+
 // Alta, media, baja. Devuelve una copia; `sort` es estable, así que dentro de
 // cada prioridad se conserva el orden de entrada (el del servidor).
 export function sortByPriority<T extends ListedClient>(clients: readonly T[]): T[] {
   return [...clients].sort(
-    (a, b) => PRIORITY_RANK[clientPriority(a)] - PRIORITY_RANK[clientPriority(b)],
+    (a, b) => priorityRank(clientPriority(a)) - priorityRank(clientPriority(b)),
   );
 }

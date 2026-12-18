@@ -10,11 +10,83 @@ import {
   formatLongDate,
   groupByDate,
   msUntilNextMadridMidnight,
+  orderDueOrToday,
   pendingTasksLabel,
   resolveClientFilter,
+  sortByClientPriority,
   splitRemindersByToday,
   watchMadridDay,
 } from "./reminders";
+
+// Orden por prioridad del cliente (ARC-35). Entradas desordenadas a propósito:
+// el resultado no puede depender del orden de llegada.
+type P = "alta" | "media" | "baja" | null;
+const pr = (_id: string, date: string, clientPriority: P) => ({
+  _id,
+  date,
+  clientPriority,
+});
+const order = (items: { _id: string }[]) => items.map((x) => x._id);
+
+describe("sortByClientPriority (ARC-35)", () => {
+  test("alta, media, baja; `null` (cliente borrado) cuenta como media", () => {
+    const items = [
+      pr("b", "2026-11-02", "baja"),
+      pr("n", "2026-11-02", null),
+      pr("a", "2026-11-02", "alta"),
+      pr("m", "2026-11-02", "media"),
+    ];
+    // Misma fecha: entre «media» y `null` decide el `_id` ("m" < "n").
+    expect(order(sortByClientPriority(items))).toEqual(["a", "m", "n", "b"]);
+  });
+
+  test("con la misma prioridad, por fecha y después por `_id` (llegan al revés)", () => {
+    const items = [
+      pr("z", "2026-11-03", "alta"),
+      pr("y", "2026-11-01", "alta"),
+      pr("x3", "2026-11-02", "alta"),
+      pr("x2", "2026-11-02", "alta"),
+      pr("x1", "2026-11-02", "alta"),
+    ];
+    expect(order(sortByClientPriority(items))).toEqual(["y", "x1", "x2", "x3", "z"]);
+  });
+
+  test("devuelve una copia y no modifica la lista original", () => {
+    const items = [pr("b", "2026-11-02", "baja"), pr("a", "2026-11-02", "alta")];
+    const before = order(items);
+    const sorted = sortByClientPriority(items);
+    expect(sorted).not.toBe(items);
+    expect(order(items)).toEqual(before);
+  });
+});
+
+describe("orderDueOrToday (ARC-35)", () => {
+  const today = "2026-11-10";
+
+  test("primero los vencidos y después los de hoy, aunque el de hoy sea alta", () => {
+    const items = [pr("hoy-alta", today, "alta"), pr("venc-baja", "2026-11-09", "baja")];
+    expect(order(orderDueOrToday(items, today))).toEqual(["venc-baja", "hoy-alta"]);
+  });
+
+  test("dentro de cada grupo: prioridad, fecha y `_id`", () => {
+    const items = [
+      pr("h-media", today, "media"),
+      pr("h-alta-2", today, "alta"),
+      pr("v-baja", "2026-11-01", "baja"),
+      pr("v-alta-reciente", "2026-11-08", "alta"),
+      pr("h-alta-1", today, "alta"),
+      pr("v-alta-antiguo", "2026-11-02", "alta"),
+    ];
+    expect(order(orderDueOrToday(items, today))).toEqual([
+      "v-alta-antiguo",
+      "v-alta-reciente",
+      "v-baja",
+      "h-alta-1",
+      "h-alta-2",
+      "h-media",
+    ]);
+  });
+});
 
 const r = (date: string, id = date) => ({ date, id });
 
@@ -31,15 +103,27 @@ describe("splitRemindersByToday", () => {
   });
 
   test("la comparación de cadenas ISO respeta cambios de mes y de año", () => {
-    expect(splitRemindersByToday([r("2026-09-30")], "2026-10-01").dueOrToday).toHaveLength(1);
-    expect(splitRemindersByToday([r("2026-10-01")], "2026-09-30").upcoming).toHaveLength(1);
-    expect(splitRemindersByToday([r("2026-12-31")], "2027-01-01").dueOrToday).toHaveLength(1);
-    expect(splitRemindersByToday([r("2027-01-01")], "2026-12-31").upcoming).toHaveLength(1);
+    expect(
+      splitRemindersByToday([r("2026-09-30")], "2026-10-01").dueOrToday,
+    ).toHaveLength(1);
+    expect(splitRemindersByToday([r("2026-10-01")], "2026-09-30").upcoming).toHaveLength(
+      1,
+    );
+    expect(
+      splitRemindersByToday([r("2026-12-31")], "2027-01-01").dueOrToday,
+    ).toHaveLength(1);
+    expect(splitRemindersByToday([r("2027-01-01")], "2026-12-31").upcoming).toHaveLength(
+      1,
+    );
   });
 
   test("conserva el orden de entrada y las fechas repetidas", () => {
     const input = [r("2026-11-05", "a"), r("2026-11-03", "b"), r("2026-11-05", "c")];
-    expect(splitRemindersByToday(input, today).upcoming.map((x) => x.id)).toEqual(["a", "b", "c"]);
+    expect(splitRemindersByToday(input, today).upcoming.map((x) => x.id)).toEqual([
+      "a",
+      "b",
+      "c",
+    ]);
   });
 
   test("lista vacía", () => {
@@ -47,7 +131,10 @@ describe("splitRemindersByToday", () => {
   });
 
   test("no muta la entrada", () => {
-    const input = Object.freeze([Object.freeze(r("2026-11-01")), Object.freeze(r("2026-11-09"))]);
+    const input = Object.freeze([
+      Object.freeze(r("2026-11-01")),
+      Object.freeze(r("2026-11-09")),
+    ]);
     expect(() => splitRemindersByToday(input, today)).not.toThrow();
   });
 });
@@ -64,8 +151,15 @@ describe("groupByDate", () => {
   });
 
   test("es estable dentro de cada fecha", () => {
-    const groups = groupByDate([r("2026-11-05", "a"), r("2026-11-02", "b"), r("2026-11-05", "c")]);
-    expect(groups.find((g) => g.date === "2026-11-05")?.items.map((x) => x.id)).toEqual(["a", "c"]);
+    const groups = groupByDate([
+      r("2026-11-05", "a"),
+      r("2026-11-02", "b"),
+      r("2026-11-05", "c"),
+    ]);
+    expect(groups.find((g) => g.date === "2026-11-05")?.items.map((x) => x.id)).toEqual([
+      "a",
+      "c",
+    ]);
   });
 
   test("un solo grupo con varias filas", () => {
@@ -79,7 +173,10 @@ describe("groupByDate", () => {
   });
 
   test("no muta la entrada", () => {
-    const input = Object.freeze([Object.freeze(r("2026-11-05")), Object.freeze(r("2026-11-02"))]);
+    const input = Object.freeze([
+      Object.freeze(r("2026-11-05")),
+      Object.freeze(r("2026-11-02")),
+    ]);
     expect(() => groupByDate(input)).not.toThrow();
     expect(input.map((x) => x.date)).toEqual(["2026-11-05", "2026-11-02"]);
   });
@@ -87,10 +184,20 @@ describe("groupByDate", () => {
 
 describe("filterByDue", () => {
   const today = "2026-11-02";
-  const input = [r("2026-10-30", "a"), r("2026-11-01", "b"), r("2026-11-02", "c"), r("2026-11-03", "d")];
+  const input = [
+    r("2026-10-30", "a"),
+    r("2026-11-01", "b"),
+    r("2026-11-02", "c"),
+    r("2026-11-03", "d"),
+  ];
 
   test("«todas» devuelve todo y en el mismo orden", () => {
-    expect(filterByDue(input, "todas", today).map((x) => x.id)).toEqual(["a", "b", "c", "d"]);
+    expect(filterByDue(input, "todas", today).map((x) => x.id)).toEqual([
+      "a",
+      "b",
+      "c",
+      "d",
+    ]);
   });
 
   test("«vencidas» solo las anteriores a hoy (ayer sí, hoy no, mañana no)", () => {
@@ -110,7 +217,10 @@ describe("filterByDue", () => {
 
   test("lista vacía y sin mutar la entrada", () => {
     expect(filterByDue([], "vencidas", today)).toEqual([]);
-    const frozen = Object.freeze([Object.freeze(r("2026-11-01")), Object.freeze(r("2026-11-02"))]);
+    const frozen = Object.freeze([
+      Object.freeze(r("2026-11-01")),
+      Object.freeze(r("2026-11-02")),
+    ]);
     for (const filter of ["todas", "vencidas", "hoy"] as const) {
       expect(() => filterByDue(frozen, filter, today)).not.toThrow();
     }
@@ -118,7 +228,12 @@ describe("filterByDue", () => {
   });
 });
 
-const rc = (clientId: string, clientName: string | null, date = "2026-11-02", id = `${clientId}-${date}`) => ({
+const rc = (
+  clientId: string,
+  clientName: string | null,
+  date = "2026-11-02",
+  id = `${clientId}-${date}`,
+) => ({
   clientId,
   clientName,
   date,
@@ -126,14 +241,21 @@ const rc = (clientId: string, clientName: string | null, date = "2026-11-02", id
 });
 
 describe("filterByClient", () => {
-  const input = [rc("c1", "Ana", "2026-11-01"), rc("c2", "Beatriz"), rc("c1", "Ana", "2026-11-03")];
+  const input = [
+    rc("c1", "Ana", "2026-11-01"),
+    rc("c2", "Beatriz"),
+    rc("c1", "Ana", "2026-11-03"),
+  ];
 
   test("null devuelve todos", () => {
     expect(filterByClient(input, null)).toHaveLength(3);
   });
 
   test("un cliente devuelve solo los suyos y en orden", () => {
-    expect(filterByClient(input, "c1").map((x) => x.date)).toEqual(["2026-11-01", "2026-11-03"]);
+    expect(filterByClient(input, "c1").map((x) => x.date)).toEqual([
+      "2026-11-01",
+      "2026-11-03",
+    ]);
   });
 
   test("cliente sin recordatorios devuelve []", () => {
@@ -174,14 +296,23 @@ describe("clientFilterOptions", () => {
   });
 
   test("los no homónimos dan las mismas opciones con la entrada barajada (sin resets falsos)", () => {
-    const items = [rc("c1", "Ana"), rc("c2", "Beatriz"), rc("c3", "Carlos"), rc("c2", "Beatriz", "2026-11-09")];
+    const items = [
+      rc("c1", "Ana"),
+      rc("c2", "Beatriz"),
+      rc("c3", "Carlos"),
+      rc("c2", "Beatriz", "2026-11-09"),
+    ];
     const expected = clientFilterOptions(items);
     expect(clientFilterOptions([...items].reverse())).toEqual(expected);
-    expect(clientFilterOptions([items[2], items[0], items[3], items[1]])).toEqual(expected);
+    expect(clientFilterOptions([items[2], items[0], items[3], items[1]])).toEqual(
+      expected,
+    );
   });
 
   test("los clientes borrados (nombre null) se muestran como «Cliente no disponible» y se numeran si hay varios", () => {
-    expect(clientFilterOptions([rc("c1", null)])).toEqual([{ id: "c1", label: "Cliente no disponible" }]);
+    expect(clientFilterOptions([rc("c1", null)])).toEqual([
+      { id: "c1", label: "Cliente no disponible" },
+    ]);
     expect(clientFilterOptions([rc("c2", null), rc("c1", null)])).toEqual([
       { id: "c1", label: "Cliente no disponible (1)" },
       { id: "c2", label: "Cliente no disponible (2)" },
@@ -189,11 +320,11 @@ describe("clientFilterOptions", () => {
   });
 
   test("un homónimo no afecta a los demás nombres y la lista vacía da []", () => {
-    expect(clientFilterOptions([rc("c1", "Ana"), rc("c2", "Ana"), rc("c3", "Luis")]).map((o) => o.label)).toEqual([
-      "Ana (1)",
-      "Ana (2)",
-      "Luis",
-    ]);
+    expect(
+      clientFilterOptions([rc("c1", "Ana"), rc("c2", "Ana"), rc("c3", "Luis")]).map(
+        (o) => o.label,
+      ),
+    ).toEqual(["Ana (1)", "Ana (2)", "Luis"]);
     expect(clientFilterOptions([])).toEqual([]);
   });
 });
@@ -234,7 +365,10 @@ describe("combinación cliente → separación Hoy/Próximas → vencimiento", (
     const { dueOrToday } = splitRemindersByToday(filterByClient(items, "c1"), today);
     expect(filterByDue(dueOrToday, "vencidas", today).map((x) => x.id)).toEqual(["a1"]);
     expect(filterByDue(dueOrToday, "hoy", today).map((x) => x.id)).toEqual(["a2"]);
-    expect(filterByDue(dueOrToday, "todas", today).map((x) => x.id)).toEqual(["a1", "a2"]);
+    expect(filterByDue(dueOrToday, "todas", today).map((x) => x.id)).toEqual([
+      "a1",
+      "a2",
+    ]);
   });
 
   test("el filtro de vencimiento no toca «Próximas»", () => {
@@ -270,16 +404,22 @@ describe("countDueOrToday", () => {
 
   test("lista vacía y sin mutar la entrada", () => {
     expect(countDueOrToday([], TODAY)).toBe(0);
-    const frozen = Object.freeze([Object.freeze(r("2026-11-01")), Object.freeze(r("2026-11-09"))]);
+    const frozen = Object.freeze([
+      Object.freeze(r("2026-11-01")),
+      Object.freeze(r("2026-11-09")),
+    ]);
     expect(countDueOrToday(frozen, TODAY)).toBe(1);
     expect(frozen).toHaveLength(2);
   });
 });
 
 describe("formatBadgeCount", () => {
-  test.each([undefined, 0, -1, Number.NaN, Number.POSITIVE_INFINITY])("sin insignia para %s", (count) => {
-    expect(formatBadgeCount(count)).toBeNull();
-  });
+  test.each([undefined, 0, -1, Number.NaN, Number.POSITIVE_INFINITY])(
+    "sin insignia para %s",
+    (count) => {
+      expect(formatBadgeCount(count)).toBeNull();
+    },
+  );
 
   test.each([
     [1, "1"],

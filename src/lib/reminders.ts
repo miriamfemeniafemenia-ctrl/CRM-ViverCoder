@@ -1,4 +1,6 @@
 import { ConvexError } from "convex/values";
+import type { Priority } from "../types";
+import { clientPriority, priorityRank } from "./client-list";
 
 export const NOTE_MAX_LENGTH = 500;
 
@@ -37,13 +39,53 @@ export function todayISODateMadrid() {
 // Las fechas son ISO `YYYY-MM-DD`, así que la comparación de cadenas es la de
 // fechas. No ordena ni muta: conserva el orden de entrada (la query ya los
 // devuelve por fecha y `_id`).
-export function splitRemindersByToday<T extends { date: string }>(items: readonly T[], today: string) {
+export function splitRemindersByToday<T extends { date: string }>(
+  items: readonly T[],
+  today: string,
+) {
   const dueOrToday: T[] = [];
   const upcoming: T[] = [];
   for (const item of items) {
     (item.date <= today ? dueOrToday : upcoming).push(item);
   }
   return { dueOrToday, upcoming };
+}
+
+// Orden por prioridad del cliente (ARC-35), con comparador explícito: alta,
+// media, baja (`null` = cliente borrado, cuenta como «media»); con la misma
+// prioridad, por fecha (la más antigua primero) y luego por `_id`. No depende
+// del orden de entrada. Devuelve una copia.
+type PrioritizedReminder = {
+  _id: string;
+  date: string;
+  clientPriority: Priority | null;
+};
+export function sortByClientPriority<T extends PrioritizedReminder>(
+  items: readonly T[],
+): T[] {
+  const rank = (item: T) =>
+    priorityRank(clientPriority({ priority: item.clientPriority ?? undefined }));
+  return [...items].sort(
+    (a, b) =>
+      rank(a) - rank(b) || a.date.localeCompare(b.date) || a._id.localeCompare(b._id),
+  );
+}
+
+// Pestaña «Hoy» (ARC-35): primero los vencidos (`date < today`, la misma
+// definición que `overdue` en la fila) y después los de hoy; cada grupo por
+// `sortByClientPriority`.
+// Precondición: recibe solo recordatorios vencidos o de hoy (`date <= today`),
+// es decir, la parte `dueOrToday` de `splitRemindersByToday`. No filtra los
+// futuros: si recibiera alguno, lo pondría en el segundo grupo junto a los de
+// hoy.
+export function orderDueOrToday<T extends PrioritizedReminder>(
+  items: readonly T[],
+  today: string,
+): T[] {
+  return [
+    ...sortByClientPriority(items.filter((item) => item.date < today)),
+    ...sortByClientPriority(items.filter((item) => item.date >= today)),
+  ];
 }
 
 // Recordatorios vencidos o de hoy: lo que muestra la pestaña «Hoy» sin filtros
@@ -70,15 +112,24 @@ export type DueFilter = "todas" | "vencidas" | "hoy";
 // Filtro de vencimiento de la pestaña «Hoy» (ARC-63). Solo se aplica a la
 // lista ya separada por `splitRemindersByToday`, nunca a «Próximas». Fechas ISO:
 // la comparación de cadenas es la de fechas. No ordena ni muta.
-export function filterByDue<T extends { date: string }>(items: readonly T[], filter: DueFilter, today: string) {
+export function filterByDue<T extends { date: string }>(
+  items: readonly T[],
+  filter: DueFilter,
+  today: string,
+) {
   if (filter === "vencidas") return items.filter((item) => item.date < today);
   if (filter === "hoy") return items.filter((item) => item.date === today);
   return [...items];
 }
 
 // `null` = todos los clientes. No ordena ni muta.
-export function filterByClient<T extends { clientId: string }>(items: readonly T[], clientId: string | null) {
-  return clientId === null ? [...items] : items.filter((item) => item.clientId === clientId);
+export function filterByClient<T extends { clientId: string }>(
+  items: readonly T[],
+  clientId: string | null,
+) {
+  return clientId === null
+    ? [...items]
+    : items.filter((item) => item.clientId === clientId);
 }
 
 const UNAVAILABLE_CLIENT_LABEL = "Cliente no disponible";
@@ -88,7 +139,9 @@ const UNAVAILABLE_CLIENT_LABEL = "Cliente no disponible";
 // orden de entrada. Los clientes con el mismo nombre —los borrados
 // (`clientName === null`) cuentan como uno— se numeran « (1)», « (2)»… por orden
 // de id; no se usa ningún dato personal para distinguirlos.
-export function clientFilterOptions(items: readonly { clientId: string; clientName: string | null }[]) {
+export function clientFilterOptions(
+  items: readonly { clientId: string; clientName: string | null }[],
+) {
   const nameById = new Map<string, string>();
   for (const { clientId, clientName } of items) {
     nameById.set(clientId, clientName ?? UNAVAILABLE_CLIENT_LABEL);
@@ -107,13 +160,19 @@ export function clientFilterOptions(items: readonly { clientId: string; clientNa
     });
   }
   return options.sort(
-    (a, b) => a.label.localeCompare(b.label, "es") || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+    (a, b) =>
+      a.label.localeCompare(b.label, "es") || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
   );
 }
 
 // El cliente elegido si sigue entre las opciones; si no, `null` (todos).
-export function resolveClientFilter(selected: string | null, options: readonly { id: string }[]) {
-  return selected !== null && options.some((option) => option.id === selected) ? selected : null;
+export function resolveClientFilter(
+  selected: string | null,
+  options: readonly { id: string }[],
+) {
+  return selected !== null && options.some((option) => option.id === selected)
+    ? selected
+    : null;
 }
 
 // Agrupa por fecha, con las fechas en orden ascendente (no depende del orden de
@@ -162,7 +221,8 @@ export function msUntilNextMadridMidnight(now: Date) {
     throw new Error("No se pudo calcular la hora actual (Europe/Madrid)");
   }
   const remaining =
-    ((23 - hour) * 3600 + (59 - minute) * 60 + (59 - second)) * 1000 + (1000 - now.getMilliseconds());
+    ((23 - hour) * 3600 + (59 - minute) * 60 + (59 - second)) * 1000 +
+    (1000 - now.getMilliseconds());
   return Math.max(1, remaining);
 }
 
@@ -179,7 +239,9 @@ type VisibilitySource = {
 // Sin React, para poder probarlo con temporizadores falsos.
 export function watchMadridDay(
   onChange: () => void,
-  doc: VisibilitySource | undefined = typeof document === "undefined" ? undefined : document,
+  doc: VisibilitySource | undefined = typeof document === "undefined"
+    ? undefined
+    : document,
 ) {
   let timeout: ReturnType<typeof setTimeout> | undefined;
   const arm = () => {
