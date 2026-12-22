@@ -2,16 +2,32 @@
 
 import { useAuthActions } from "@convex-dev/auth/react";
 import { useRouter } from "next/navigation";
-import { FormEvent, useState } from "react";
+import { FormEvent, useState, useSyncExternalStore } from "react";
+import {
+  readRememberedEmail,
+  rememberEmail,
+  subscribeRememberedEmail,
+} from "@/lib/remembered-email";
 
 // Login — Acceso. Email + contraseña para una de las 3 cuentas fijas
 // (Miriam/Mónica/Antonio). Sin registro público (ARC-7). Portado 1:1 del
 // mockup Login.dc.html del handoff de diseño.
+// ARC-59: sin selector de usuarios (la página es pública y mostraría quién
+// trabaja en la oficina). En su lugar, el campo de correo aparece con el último
+// correo que entró bien en este navegador (src/lib/remembered-email.ts); lo que
+// la persona escribe manda sobre él.
 export default function Page() {
   const { signIn } = useAuthActions();
   const router = useRouter();
 
-  const [email, setEmail] = useState("");
+  // En el servidor no hay almacenamiento: "" (sin desajuste de hidratación).
+  const remembered = useSyncExternalStore(
+    subscribeRememberedEmail,
+    readRememberedEmail,
+    () => "",
+  );
+  const [typedEmail, setTypedEmail] = useState<string | null>(null);
+  const email = typedEmail ?? remembered;
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [status, setStatus] = useState<"idle" | "loading" | "error">("idle");
@@ -25,11 +41,18 @@ export default function Page() {
     if (isLoading || !email.trim() || !password) return;
     setStatus("loading");
     try {
-      await signIn("password", {
+      const { signingIn } = await signIn("password", {
         email: email.trim(),
         password,
         flow: "signIn",
       });
+      // Una promesa resuelta no siempre es una sesión iniciada: solo con
+      // `signingIn` se recuerda el correo y se entra.
+      if (!signingIn) {
+        setStatus("error");
+        return;
+      }
+      rememberEmail(email.trim());
       router.push("/");
     } catch {
       setStatus("error");
@@ -56,9 +79,11 @@ export default function Page() {
             <span className="text-text-secondary text-sm font-medium">Email</span>
             <input
               type="email"
+              name="email"
+              autoComplete="username"
               value={email}
               onChange={(event) => {
-                setEmail(event.target.value);
+                setTypedEmail(event.target.value);
                 if (isError) setStatus("idle");
               }}
               placeholder="tu@arcoseguros.es"
@@ -72,6 +97,8 @@ export default function Page() {
             <div className="relative">
               <input
                 type={showPassword ? "text" : "password"}
+                name="password"
+                autoComplete="current-password"
                 value={password}
                 onChange={(event) => {
                   setPassword(event.target.value);
