@@ -1,5 +1,6 @@
 import { Password } from "@convex-dev/auth/providers/Password";
 import { convexAuth } from "@convex-dev/auth/server";
+import { hashPassword, verifyPassword } from "./lib/passwordHash";
 
 // 3 cuentas fijas (Miriam, Mónica, Antonio), sin auto-registro (ARC-7).
 //
@@ -8,6 +9,11 @@ import { convexAuth } from "@convex-dev/auth/server";
 // `createAccount` (usado por convex/seed.ts para aprovisionar las 3 cuentas)
 // nunca pasa por `authorize`/`profile` de este provider, así que el seed no
 // se autobloquea. Verificado leyendo @convex-dev/auth@0.0.94.
+//
+// ARC-81: `crypto` sustituye al Scrypt de Lucia (JavaScript puro, que en
+// producción se pasaba del límite de 1 s de las mutations) por el mismo cálculo
+// con WebAssembly y el mismo formato: las contraseñas guardadas siguen valiendo.
+// Ver convex/lib/passwordHash.ts.
 export const { auth, signIn, signOut, store, isAuthenticated } = convexAuth({
   providers: [
     Password({
@@ -22,6 +28,7 @@ export const { auth, signIn, signOut, store, isAuthenticated } = convexAuth({
         // arriba, así que estos valores nunca se persisten de verdad.
         return { email, name: "", role: "agent" as const };
       },
+      crypto: { hashSecret: hashPassword, verifySecret: verifyPassword },
     }),
   ],
 });
